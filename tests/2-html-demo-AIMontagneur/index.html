@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>AIMontagneur — как делается ролик (html-demo)</title>
+<link rel="stylesheet" href="step-window.css">
+<style>
+html,body{margin:0;background:#e8e2d6;}
+body{display:grid;place-items:center;min-height:100vh;}
+#demo{width:1440px;--hd-font:Inter,system-ui,sans-serif;}
+/* --- the app, prefix aim- --- */
+.aim{position:absolute;inset:0;background:#101114;color:#e9e6df;font:400 15px/1.45 Inter,system-ui,sans-serif;display:grid;grid-template-columns:520px 1fr;}
+.aim-l{border-right:1px solid #24262b;display:flex;flex-direction:column;padding:22px 22px 18px;gap:14px;min-height:0}
+.aim-h{font:600 12px/1 Inter;letter-spacing:.14em;color:#8a8e96;text-transform:uppercase;display:flex;justify-content:space-between}
+.aim-h b{color:#ff5a1f;font-weight:700}
+.aim-feed{flex:1;display:flex;flex-direction:column;gap:12px;overflow:hidden;justify-content:flex-end}
+.aim-msg{background:#1b1d22;border-radius:12px;padding:12px 14px;font-size:14.5px}
+.aim-msg.me{background:#2a1a12;border:1px solid #5a2a14;align-self:flex-end;max-width:440px}
+.aim-msg .who{font:600 11px/1 Inter;letter-spacing:.1em;color:#8a8e96;margin-bottom:6px;text-transform:uppercase}
+.aim-scenes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.aim-scenes span{background:#24262c;border-radius:8px;padding:7px 9px;font-size:13px}
+.aim-scenes i{font-style:normal;color:#ff5a1f;font-weight:700;margin-right:6px}
+.aim-in{background:#17181c;border:1px solid #2c2f35;border-radius:12px;padding:12px 14px;min-height:92px;position:relative;font-size:14.5px}
+.aim-in.focus{border-color:#ff5a1f}
+.aim-send{position:absolute;right:10px;bottom:10px;background:#ff5a1f;color:#fff;font:600 13px/1 Inter;border-radius:8px;padding:9px 14px}
+.aim-caret{display:inline-block;width:2px;height:17px;background:#ff5a1f;vertical-align:-3px;margin-left:1px}
+.aim-term{flex:1;background:#0b0c0e;border:1px solid #23252a;border-radius:12px;padding:14px 16px;font:13.5px/1.65 "DejaVu Sans Mono",monospace;color:#c9c6bf;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+.aim-term .p{color:#ff5a1f}.aim-term .ok{color:#7bd389}.aim-term .dim{color:#6c7078}
+.aim-r{position:relative;padding:22px;display:flex;flex-direction:column;gap:14px;min-height:0}
+.aim-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex:1;align-content:start}
+.aim-cell{position:relative;border-radius:8px;overflow:hidden;background:#1b1d22;aspect-ratio:9/16}
+.aim-cell img{width:100%;height:100%;object-fit:cover;display:block}
+.aim-cell .tag{position:absolute;left:6px;right:6px;bottom:6px;font:600 11px/1.2 Inter;padding:6px 7px;border-radius:6px;background:#c8241e;color:#fff}
+.aim-cell .tag.fix{background:#2f7d45}
+.aim-cell .ring{position:absolute;inset:0;border:3px solid #ff3b30;border-radius:8px}
+.aim-big{font:800 120px/1 Inter;letter-spacing:-.04em}
+.aim-bar{height:10px;border-radius:6px;background:#23252a;overflow:hidden}
+.aim-bar i{display:block;height:100%;background:#ff5a1f}
+.aim-phone{position:absolute;top:22px;left:50%;width:300px;height:533px;margin-left:-150px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 10px #1d1f24,0 0 0 11px #3a3d44,0 40px 80px -20px #000}
+.aim-phone img{width:100%;height:100%;display:block}
+.aim-zones{position:absolute;inset:0;pointer-events:none}
+.aim-zones i{position:absolute;background:rgba(255,40,40,.28);border:1px dashed rgba(255,90,90,.9)}
+.aim-done{position:absolute;left:22px;right:22px;bottom:22px;display:flex;gap:10px;justify-content:center}
+.aim-done span{background:#1b1d22;border-radius:999px;padding:8px 14px;font:600 13px/1 Inter}
+.aim-done span b{color:#7bd389}
+.aim-play{position:absolute;left:50%;top:288px;width:74px;height:74px;margin-left:-37px;border-radius:50%;background:rgba(255,90,31,.95);display:grid;place-items:center}
+.aim-play:after{content:"";border-left:24px solid #fff;border-top:15px solid transparent;border-bottom:15px solid transparent;margin-left:6px}
+</style></head><body>
+<div id="demo"></div>
+<script src="step-window.js"></script>
+<script>
+const { ease, typed, cue, held, glide } = HTMLDemo;
+function fadeIn(t, $) { const k = ease(t, 0, 0.45); $('.aim').querySelectorAll('.aim-l > *, .aim-r > *').forEach(el => { if (!el.dataset.keep) { el.style.opacity = el.dataset.op ? el.dataset.op * k : k; el.style.translate = `0 ${(1 - k) * 14}px`; } }); }
+const SHELL = (left, right) => `<div class="aim"><div class="aim-l">${left}</div><div class="aim-r">${right}</div></div>`;
+
+// ---------- real material from the NORD run (12.12.2026) ----------
+const BRIEF = 'Сделай моушн-эксплейнер 20 с для кофейни NORD: рецепт латте с дозировками в кадре, 9:16, без склеек, звук кодом.';
+const SCENES = ['Постер', 'Рецепт латте', 'Круг и цифры', 'Логотип'];
+const STILLS = ['s0','s1','s2','s3','s4','s5','s6','s7'];
+const ISSUES = { 1: 'ESPRESSO обрезан', 4: '100% и 48 H наехали', 7: 'плашка в зоне TikTok' };
+const RENDER = ['кадр 0/600  0s','кадр 120/600  6s','кадр 240/600  12s','кадр 360/600  18s','кадр 480/600  25s','кадр 540/600  29s'];
+const CHECK = ['Формат: 1080x1920, 30.00 fps, 20.00 с','Одиночные скачки: 6','  3.27s — заливка кадра (так задумано)','  16.97–17.27s — печать букв (так задумано)','Громкость: -14.3 LUFS, true peak -1.9 dBTP  ✓','Контрольный лист -> check_sheet.jpg'];
+
+// ---------- step 1 · Бриф ----------
+const T1 = { TYPE_FROM: 0.5, TYPE_TO: 2.6, SEND_AT: 3.25, REPLY_AT: 3.7, LIST_FROM: 4.2 };
+const step1 = { id: 'brief', name: 'Бриф', dur: 6.5,
+  html: SHELL(`<div class="aim-h">AIMontagneur <b>NORD</b></div>
+    <div class="aim-feed"><div class="aim-msg me" data-me><div class="who">Джосеф</div><span data-me-t></span></div>
+      <div class="aim-msg" data-rep><div class="who">Claude</div>Раскадровка: 4 сцены · 20 с · 9:16, без склеек
+        <div class="aim-scenes">${SCENES.map((s,i)=>`<span data-sc="${i}"><i>0${i+1}</i>${s}</span>`).join('')}</div></div></div>
+    <div class="aim-in" data-in><span data-typed></span><span class="aim-caret" data-caret></span><span class="aim-send" data-send>Отправить</span></div>`,
+    `<div class="aim-h">Раскадровка</div><div style="position:relative;flex:1"><div data-wait style="position:absolute;inset:0;display:grid;place-items:center;color:#4a4d55;font:600 14px Inter">ждёт бриф</div>
+     <div class="aim-grid" style="grid-template-columns:repeat(4,1fr);padding-top:60px">${['s0','s1','sb3','s7'].map((s,i)=>`<div class="aim-cell" data-sb="${i}"><img src="assets/${s}.jpg"><div class="tag fix" style="background:#101114cc">0${i+1} · ${SCENES[i]}</div></div>`).join('')}</div></div>`),
+  draw(t, $) {
+    const sent = t >= T1.SEND_AT + 0.08;
+    fadeIn(t, $);
+    $('[data-typed]').textContent = sent ? '' : typed(BRIEF, t, T1.TYPE_FROM, T1.TYPE_TO);
+    $('[data-caret]').style.visibility = sent || t < T1.TYPE_FROM ? 'hidden' : 'visible';
+    $('[data-in]').classList.toggle('focus', !sent && t >= T1.TYPE_FROM);
+    $('[data-send]').style.filter = held(t, T1.SEND_AT, 0.18) ? 'brightness(.8)' : '';
+    const m = ease(t, T1.SEND_AT + 0.08, T1.SEND_AT + 0.5);
+    const me = $('[data-me]'); me.style.display = sent ? '' : 'none'; me.style.opacity = m; me.style.transform = `translateY(${(1 - m) * 24}px)`;
+    $('[data-me-t]').textContent = BRIEF;
+    const r = ease(t, T1.REPLY_AT, T1.REPLY_AT + 0.45); const rep = $('[data-rep]');
+    rep.style.display = t >= T1.REPLY_AT ? '' : 'none'; rep.style.opacity = r; rep.style.transform = `translateY(${(1 - r) * 20}px)`;
+    SCENES.forEach((_, i) => { const k = ease(t, T1.LIST_FROM + i * 0.25, T1.LIST_FROM + i * 0.25 + 0.35); const el = $(`[data-sc="${i}"]`); el.style.opacity = k; el.style.transform = `scale(${0.9 + 0.1 * k})`; });
+    $('[data-wait]').style.opacity = 1 - ease(t, T1.LIST_FROM - 0.3, T1.LIST_FROM);
+    SCENES.forEach((_, i) => { const k = ease(t, T1.LIST_FROM + i * 0.25, T1.LIST_FROM + i * 0.25 + 0.4); const c = $(`[data-sb="${i}"]`); c.style.opacity = k; c.style.transform = `translateY(${(1 - k) * 30}px)`; });
+    return { cursor: { ...glide(t, [[0, 0, 900, 600], [2.4, 3.0, 478, 712]], [T1.SEND_AT]), hide: t > 4.6 } };
+  } };
+
+// ---------- step 2 · Стоп-кадры ----------
+const T2 = { SHOT_FROM: 0.4, SHOT_GAP: 0.22, FLAG_AT: 2.6, FIX_AT: 4.5 };
+const step2 = { id: 'stills', name: 'Стоп-кадры', dur: 6.5,
+  html: SHELL(`<div class="aim-h">Самопроверка кадров</div>
+      <div class="aim-term" data-t></div>`,
+    `<div class="aim-h">Стоп-кадр на каждую сцену <span data-cnt>0 / 8</span></div>
+     <div class="aim-grid">${STILLS.map((s, i) => `<div class="aim-cell" data-c="${i}"><img src="assets/${s}.jpg">${ISSUES[i] ? `<div class="ring" data-ring></div><div class="tag" data-tag>${ISSUES[i]}</div>` : ''}</div>`).join('')}</div>`),
+  draw(t, $) {
+    fadeIn(t, $);
+    let n = 0;
+    STILLS.forEach((_, i) => { const a = T2.SHOT_FROM + i * T2.SHOT_GAP; const k = ease(t, a, a + 0.35); if (t >= a) n++;
+      const c = $(`[data-c="${i}"]`); c.style.clipPath = `inset(0 0 ${(1 - k) * 100}% 0)`;
+      if (ISSUES[i]) { const f = ease(t, T2.FLAG_AT + (i % 3) * 0.2, T2.FLAG_AT + (i % 3) * 0.2 + 0.3); const fixed = t >= T2.FIX_AT + (i % 3) * 0.25;
+        c.querySelector('[data-ring]').style.opacity = fixed ? 0 : f; const tg = c.querySelector('[data-tag]'); tg.style.opacity = f;
+        tg.classList.toggle('fix', fixed); tg.textContent = fixed ? 'исправлено ✓' : ISSUES[i]; } });
+    $('[data-cnt]').textContent = `${n} / 8`;
+    const lines = [[0.4, '<span class="p">$</span> render_html.py index.html --stills …'], [2.3, '<span class="dim">смотрю 8 кадров…</span>'],
+      [2.7, 'найдено проблем: 3'], [3.3, '· подпись обрезана справа'], [3.6, '· две цифры наезжают при смене'], [3.9, '· плашка под кнопками TikTok'],
+      [4.5, '<span class="ok">исправлено, перерендер 4 кадров ✓</span>']];
+    $('[data-t]').innerHTML = lines.filter(([a]) => t >= a).map(([, s]) => `<div>${s}</div>`).join('');
+    return { cursor: { x: 900, y: 600, hide: true } };
+  } };
+
+// ---------- step 3 · Рендер ----------
+const T3 = { CLICK_AT: 0.9, FROM: 1.1, TO: 4.9 };
+const step3 = { id: 'render', name: 'Рендер', dur: 6,
+  html: SHELL(`<div class="aim-h">Рендер · 600 кадров</div><div class="aim-term" data-t></div>`,
+    `<div class="aim-h">Прогресс <span class="aim-send" data-go style="position:static">Рендер</span></div>
+     <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:24px;padding:0 40px">
+       <div class="aim-big" data-pc>0%</div><div class="aim-bar"><i data-bar></i></div>
+       <div style="color:#8a8e96;font:500 15px Inter" data-sub>1080×1920 · 30 fps · 6 подкадров размытия</div></div>`),
+  draw(t, $) {
+    fadeIn(t, $);
+    const p = Math.max(0, Math.min(1, (t - T3.FROM) / (T3.TO - T3.FROM)));
+    $('[data-pc]').textContent = Math.round(p * 100) + '%';
+    $('[data-bar]').style.width = p * 100 + '%';
+    $('[data-go]').style.filter = held(t, T3.CLICK_AT, 0.18) ? 'brightness(.8)' : '';
+    const k = Math.floor(p * (RENDER.length - 1) + 1e-6) + (t >= T3.FROM ? 1 : 0);
+    let html = '<div><span class="p">$</span> render_html.py index.html --video</div>' + RENDER.slice(0, k).map(s => `<div>  ${s}</div>`).join('');
+    if (t >= T3.TO + 0.15) html += '<div class="ok">video -> NORD_demo.mp4</div>';
+    $('[data-t]').innerHTML = html;
+    return { cursor: { ...glide(t, [[0, 0, 760, 520], [0.2, 0.75, 1140, 42]], [T3.CLICK_AT]), hide: t > 1.8 } };
+  } };
+
+// ---------- step 4 · Проверка ----------
+const step4 = { id: 'check', name: 'Проверка', dur: 6.5,
+  html: SHELL(`<div class="aim-h">check_video.py</div><div class="aim-term" data-t></div>`,
+    `<div class="aim-h">Зоны интерфейса Reels / TikTok</div>
+     <div class="aim-phone" style="top:70px"><img src="assets/end.jpg"><div class="aim-zones">
+       <i data-z style="left:0;right:0;bottom:0;height:20%"></i><i data-z style="right:0;top:35%;bottom:20%;width:12%"></i><i data-z style="left:0;right:0;top:0;height:7%"></i></div></div>`),
+  draw(t, $) {
+    fadeIn(t, $);
+    const html = ['<span class="p">$</span> check_video.py NORD_demo.mp4 --safe 9x16'].concat(CHECK).map((s, i) => {
+      const a = 0.4 + i * 0.55; if (t < a) return '';
+      const cls = s.includes('✓') ? 'ok' : s.startsWith('  ') ? 'dim' : '';
+      return `<div class="${cls}">${s}</div>`; }).join('');
+    $('[data-t]').innerHTML = html;
+    document.querySelectorAll('.hd-stage [data-z]').forEach((z, i) => z.style.opacity = ease(t, 2 + i * 0.3, 2.5 + i * 0.3));
+    return { cursor: { x: 900, y: 600, hide: true } };
+  } };
+
+// ---------- step 5 · Готово ----------
+const T5 = { CLICK_AT: 0.9, PLAY_FROM: 1.05 };
+const step5 = { id: 'done', name: 'Готово', dur: 7,
+  html: SHELL(`<div class="aim-h">Готово</div>
+     <div class="aim-msg"><div class="who">Claude</div>NORD_demo.mp4 · 20.00 с · 9:16<br>Звук синтезирован кодом, −14.3 LUFS. Ошибок нет.</div>
+     <div class="aim-msg" style="opacity:.75"><div class="who">Что было сделано</div>4 шаблона → 1 ролик без склеек<br>7 ошибок найдено и исправлено до сдачи</div>`,
+    `<div class="aim-phone"><img data-v src="assets/seq/f001.jpg"></div><div class="aim-play" data-play></div>
+     <div class="aim-done"><span><b>✓</b> кадры</span><span><b>✓</b> зоны TikTok</span><span><b>✓</b> −14 LUFS</span></div>`),
+  draw(t, $) {
+    fadeIn(t, $);
+    const playing = t >= T5.PLAY_FROM;
+    const n = playing ? Math.min(105, 1 + Math.floor((t - T5.PLAY_FROM) * 15)) : 1;
+    $('[data-v]').src = `assets/seq/f${String(n).padStart(3, '0')}.jpg`;
+    const pb = $('[data-play]'); pb.style.opacity = 1 - ease(t, T5.PLAY_FROM, T5.PLAY_FROM + 0.25);
+    pb.style.transform = `scale(${held(t, T5.CLICK_AT, 0.18) ? 0.9 : 1})`;
+    return { cursor: { ...glide(t, [[0, 0, 300, 600], [0.15, 0.7, 862, 325]], [T5.CLICK_AT]), hide: t > 1.7 } };
+  } };
+
+const STEPS = [step1, step2, step3, step4, step5];
+window.DEMO = HTMLDemo.mount(document.getElementById('demo'), { steps: STEPS, tabs: ['AIMontagneur', 'NORD · латте'], label: 'Как делается ролик' });
+window.DEMO.pause();
+// --- filming hooks: seek(t) then everything on the stage comes from t ---
+window.META = { W: 1920, H: 1080, FPS: 30, DUR: STEPS.reduce((s, x) => s + x.dur, 0) };
+window.READY = false;
+Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => 0))]).then(() => { window.READY = true; });
+</script>
+<style>/* filming: no wall-clock CSS motion */ .hd-stage,.hd-stage *,.hd-cursor{animation:none!important;transition:none!important}</style>
+</body></html>
